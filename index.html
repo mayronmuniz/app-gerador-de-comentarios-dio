@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerador de Comentários TI - AI Agent</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* gray-100 */
+            color: #1f2937; /* gray-800 */
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Scrollbar - Light Theme */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e5e7eb; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #9ca3af; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6b7280; 
+        }
+
+        .loader {
+            border: 3px solid #e5e7eb;
+            border-top: 3px solid #2563eb;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Container Principal -->
+    <div class="w-full max-w-3xl bg-white rounded-xl shadow-xl border border-gray-200 overflow-hidden">
+        
+        <!-- Header -->
+        <div class="bg-gray-50 p-6 border-b border-gray-200 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <i data-lucide="terminal" class="text-blue-600 w-6 h-6"></i>
+                <h1 class="text-xl font-bold text-gray-800 tracking-wide">DevComment<span class="text-blue-600">.AI</span></h1>
+            </div>
+            <div class="text-xs font-mono text-gray-500 bg-white px-2 py-1 rounded border border-gray-200 shadow-sm">
+                v1.0.3 | Stable
+            </div>
+        </div>
+
+        <!-- Conteúdo -->
+        <div class="p-6 space-y-6">
+            
+            <!-- Input Section -->
+            <div class="space-y-2">
+                <label for="postContent" class="block text-sm font-semibold text-gray-700 flex items-center gap-2">
+                    <i data-lucide="file-text" class="w-4 h-4 text-gray-500"></i>
+                    Cole o conteúdo do Post aqui:
+                </label>
+                <textarea 
+                    id="postContent" 
+                    class="w-full h-40 bg-white border border-gray-300 rounded-lg p-4 text-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all resize-none mono text-sm shadow-sm placeholder-gray-400"
+                    placeholder="// Ex: O novo framework X promete revolucionar o mercado..."
+                ></textarea>
+                <div class="flex justify-end">
+                    <span id="inputCounter" class="text-xs text-gray-500">0 caracteres</span>
+                </div>
+            </div>
+
+            <!-- Action Area -->
+            <button 
+                id="generateBtn"
+                onclick="generateComment()"
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg active:transform active:scale-[0.98]"
+            >
+                <span id="btnText">Gerar Comentário</span>
+                <i data-lucide="cpu" class="w-4 h-4"></i>
+            </button>
+
+            <!-- Output Section (Hidden by default) -->
+            <div id="outputContainer" class="hidden space-y-2 animate-fade-in">
+                <div class="flex items-center justify-between">
+                    <label class="block text-sm font-semibold text-green-700 flex items-center gap-2">
+                        <i data-lucide="message-square" class="w-4 h-4"></i>
+                        Comentário Gerado:
+                    </label>
+                    <div class="flex gap-2">
+                         <span id="charCount" class="text-xs text-gray-500 font-mono py-1">0 / 500 chars</span>
+                    </div>
+                </div>
+                
+                <div class="relative group">
+                    <!-- Fundo levemente esverdeado/cinza para destacar o output -->
+                    <textarea 
+                        id="resultOutput" 
+                        readonly 
+                        class="w-full h-48 bg-gray-50 border border-green-200 rounded-lg p-4 text-gray-800 outline-none resize-none mono text-sm leading-relaxed shadow-inner"
+                    ></textarea>
+                    
+                    <!-- Copy Button Overlay -->
+                    <button 
+                        onclick="copyToClipboard()"
+                        class="absolute top-2 right-2 bg-white hover:bg-gray-100 text-gray-600 p-2 rounded-md border border-gray-200 transition-colors tooltip shadow-sm"
+                        title="Copiar para área de transferência"
+                    >
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <p class="text-xs text-gray-400 italic text-center mt-2">
+                    *Verifique o conteúdo antes de postar. A IA pode alucinar informações.
+                </p>
+            </div>
+
+            <!-- Error Message -->
+            <div id="errorMessage" class="hidden p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex items-center gap-3">
+                <i data-lucide="alert-triangle" class="text-red-500"></i>
+                <span id="errorText">Ocorreu um erro inesperado.</span>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Inicializa ícones
+        lucide.createIcons();
+
+        // Variáveis globais
+        const apiKey = ""; // Será injetada pelo ambiente
+        const inputArea = document.getElementById('postContent');
+        const inputCounter = document.getElementById('inputCounter');
+        const generateBtn = document.getElementById('generateBtn');
+        const btnText = document.getElementById('btnText');
+        const outputContainer = document.getElementById('outputContainer');
+        const resultOutput = document.getElementById('resultOutput');
+        const charCount = document.getElementById('charCount');
+        const errorMessage = document.getElementById('errorMessage');
+        const errorText = document.getElementById('errorText');
+
+        // Contador de caracteres do input
+        inputArea.addEventListener('input', function() {
+            inputCounter.textContent = `${this.value.length} caracteres`;
+        });
+
+        // Função de Retry (Tentativa Automática)
+        async function fetchWithRetry(url, options, retries = 5, initialDelay = 1000) {
+            let delay = initialDelay;
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    
+                    // Se for erro 429 (Muitos pedidos) ou 5xx (Erro servidor), tenta de novo
+                    if (!response.ok && (response.status === 429 || response.status >= 500)) {
+                        throw new Error(`Erro temporário: ${response.status}`);
+                    }
+                    
+                    return response; // Retorna se for sucesso ou erro 4xx (erro do cliente)
+                } catch (error) {
+                    if (i === retries - 1) throw error; // Lança erro na última tentativa
+                    console.log(`Tentativa ${i + 1} falhou. Aguardando ${delay}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // Backoff exponencial: 1s, 2s, 4s, 8s...
+                }
+            }
+        }
+
+        async function generateComment() {
+            const postText = inputArea.value.trim();
+
+            if (!postText) {
+                showError("Por favor, insira o conteúdo do post para gerar o comentário.");
+                return;
+            }
+
+            // UI Loading State
+            setLoading(true);
+            hideError();
+            outputContainer.classList.add('hidden');
+
+            try {
+                // Configuração das Regras (System Instruction) separada do conteúdo
+                const systemInstructionText = `
+                Você é um estudante da área de tecnologia da informação brasileiro.
+                OBJETIVO: Escrever um comentário para um post em uma rede social.
+                
+                DIRETRIZES DE PERSONA:
+                - Falante nativo de PT-BR.
+                - Tom: Informal (mas gramaticalmente correto e formal), educado, amistoso, direto e crítico.
+                - Use a 1ª pessoa do singular (Eu).
+                - Use "Nós" no lugar de "A gente".
+                - Use leve humor ou trocadilhos de TI ocasionalmente, mas mantenha o profissionalismo.
+
+                REGRAS RÍGIDAS DE FORMATAÇÃO (MUITO IMPORTANTE):
+                - NUNCA use emojis.
+                - NUNCA use bullet points, listas ou marcadores.
+                - NUNCA use negrito, itálico ou markdown.
+                - APENAS TEXTO PURO (Plain Text).
+                - CRÍTICO: O texto DEVE ser curto e conciso. Planeje sua resposta para terminar estritamente antes de 500 caracteres.
+                - Não enrole. Vá direto ao argumento para economizar espaço.
+                
+                REGRAS DE CONTEÚDO:
+                - Seja opinativo e dissertativo argumentativo.
+                - Foque totalmente no conteúdo do post fornecido pelo usuário.
+                - NÃO use links.
+                - NÃO cite nomes de autores ou pessoas.
+                - EVITE frases genéricas como "Achei muito interessante" ou "Concordo plenamente". Vá direto ao ponto da sua opinião.
+                - Mostre que você leu e entendeu tecnicamente o assunto.
+                `;
+
+                // Chamada à API Gemini com Retry e Safety Settings
+                const response = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [{ text: postText }]
+                        }],
+                        systemInstruction: {
+                            parts: [{ text: systemInstructionText }]
+                        },
+                        generationConfig: {
+                            maxOutputTokens: 2000, // DUPLICADO PARA 2000 PARA EVITAR CORTE
+                            temperature: 0.8
+                        },
+                        // Adicionado Safety Settings para reduzir bloqueios falsos positivos
+                        safetySettings: [
+                            { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_ONLY_HIGH" },
+                            { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_ONLY_HIGH" },
+                            { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_ONLY_HIGH" },
+                            { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_ONLY_HIGH" }
+                        ]
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error?.message || `Erro na API: ${response.status}`);
+                }
+
+                const data = await response.json();
+                console.log("API Debug:", data);
+                
+                // Verificação mais robusta do retorno
+                if (!data.candidates || data.candidates.length === 0) {
+                     if (data.promptFeedback?.blockReason) {
+                         throw new Error(`Bloqueado pela IA: ${data.promptFeedback.blockReason}`);
+                     }
+                     throw new Error("A IA não retornou nenhum texto. Tente reformular o post.");
+                }
+
+                const candidate = data.candidates[0];
+                
+                // Verifica finishReason
+                // Aceita STOP ou MAX_TOKENS como sucesso se houver conteúdo
+                if (!candidate.content && candidate.finishReason && candidate.finishReason !== "STOP" && candidate.finishReason !== "MAX_TOKENS") {
+                    throw new Error(`A geração foi interrompida. Motivo: ${candidate.finishReason}`);
+                }
+
+                let generatedText = candidate.content?.parts?.[0]?.text;
+
+                if (!generatedText) {
+                    throw new Error(`Resposta vazia recebida da IA. (Status: ${candidate.finishReason || 'Desconhecido'})`);
+                }
+
+                // Se parou por MAX_TOKENS, adiciona reticências para indicar que pode estar incompleto,
+                // mas não falha.
+                if (candidate.finishReason === "MAX_TOKENS") {
+                    console.warn("Aviso: Resposta atingiu o limite de tokens.");
+                    // generatedText += "..."; // Opcional: indicar visualmente
+                }
+
+                // Processamento e Exibição
+                displayResult(generatedText.trim());
+
+            } catch (error) {
+                console.error(error);
+                showError(`Falha: ${error.message}`);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function displayResult(text) {
+            // Remove qualquer markdown residual se a IA teimar em enviar
+            let cleanText = text.replace(/\*\*/g, '').replace(/\*/g, '').replace(/`/g, '');
+            
+            // Garante o limite de 500 caracteres (hard limit visual)
+            if (cleanText.length > 500) {
+                cleanText = cleanText.substring(0, 497) + "...";
+            }
+
+            resultOutput.value = cleanText;
+            charCount.textContent = `${cleanText.length} / 500 chars`;
+            
+            // Cor do contador baseado no limite
+            if (cleanText.length > 450) {
+                charCount.classList.replace('text-gray-500', 'text-yellow-600');
+            } else {
+                charCount.classList.replace('text-yellow-600', 'text-gray-500');
+            }
+
+            outputContainer.classList.remove('hidden');
+            
+            // Scroll suave até o resultado
+            outputContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function copyToClipboard() {
+            // Método robusto para copiar em iframes
+            resultOutput.select();
+            resultOutput.setSelectionRange(0, 99999); // Para mobile
+
+            try {
+                const successful = document.execCommand('copy');
+                const btn = document.querySelector('button[onclick="copyToClipboard()"]');
+                const originalIcon = btn.innerHTML;
+                
+                if (successful) {
+                    // Feedback visual
+                    btn.innerHTML = `<i data-lucide="check" class="text-green-600 w-4 h-4"></i>`;
+                    lucide.createIcons();
+                    setTimeout(() => {
+                        btn.innerHTML = originalIcon;
+                        lucide.createIcons();
+                    }, 2000);
+                } else {
+                    throw new Error('Falha no comando copy');
+                }
+            } catch (err) {
+                console.error('Erro ao copiar', err);
+                // Fallback manual se necessário
+                alert('Pressione Ctrl+C para copiar.');
+            }
+        }
+
+        function setLoading(isLoading) {
+            if (isLoading) {
+                generateBtn.disabled = true;
+                btnText.textContent = "Processando...";
+                generateBtn.classList.add('opacity-75', 'cursor-not-allowed');
+                // Adiciona spinner
+                const loaderIcon = document.createElement('div');
+                loaderIcon.className = 'loader ml-2';
+                generateBtn.appendChild(loaderIcon);
+                // Remove ícone cpu
+                const cpuIcon = generateBtn.querySelector('[data-lucide="cpu"]');
+                if(cpuIcon) cpuIcon.style.display = 'none';
+            } else {
+                generateBtn.disabled = false;
+                btnText.textContent = "Gerar Comentário";
+                generateBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+                // Remove spinner
+                const loader = generateBtn.querySelector('.loader');
+                if (loader) loader.remove();
+                // Restaura ícone cpu
+                const cpuIcon = generateBtn.querySelector('[data-lucide="cpu"]');
+                if(cpuIcon) cpuIcon.style.display = 'inline';
+            }
+        }
+
+        function showError(msg) {
+            errorMessage.classList.remove('hidden');
+            errorText.textContent = msg;
+        }
+
+        function hideError() {
+            errorMessage.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
